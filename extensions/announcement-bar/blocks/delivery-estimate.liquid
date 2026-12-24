@@ -70,7 +70,7 @@
           {% endif %}
 
           <div class="ufofd-body">
-            <div class="ufofd-headline" data-ufofd-headline></div>
+            <div class="ufofd-headline" data-ufofd-headline>Estimated delivery window</div>
             <div class="ufofd-subrow">
               <span class="ufofd-subtext" data-ufofd-subtext hidden></span>
               <span class="ufofd-method-badge" data-ufofd-method hidden></span>
@@ -90,7 +90,63 @@
       <script type="application/json" class="ufofd-payload">
         {
           "blockId": {{ block.id | json }},
-          "appConfig": {{ cfg | json }},
+          "appConfig": {% if cfg != blank %}{
+            "active": {{ cfg.active | json }},
+            "handlingDays": {{ cfg.handlingDays | json }},
+            "transitMin": {{ cfg.transitMin | json }},
+            "transitMax": {{ cfg.transitMax | json }},
+            "cutoffEnabled": {{ cfg.cutoffEnabled | json }},
+            "cutoffHour": {{ cfg.cutoffHour | json }},
+            "skipHandlingWeekends": {{ cfg.skipHandlingWeekends | json }},
+            "skipTransitWeekends": {{ cfg.skipTransitWeekends | json }},
+            "holidays": [
+              {%- for h in cfg.holidays -%}
+                {{ h | json }}{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            ],
+            "countryRules": [
+              {%- for r in cfg.countryRules -%}
+                {
+                  "code": {{ r.code | json }},
+                  "name": {{ r.name | json }},
+                  "min": {{ r.min | json }},
+                  "max": {{ r.max | json }},
+                  "method": {{ r.method | json }}
+                }{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            ],
+            "showCountrySelector": {{ cfg.showCountrySelector | json }},
+            "showDispatchLine": {{ cfg.showDispatchLine | json }},
+            "showInCartDrawer": {{ cfg.showInCartDrawer | json }},
+            "hideWhenSoldOut": {{ cfg.hideWhenSoldOut | json }},
+            "dateFormat": {{ cfg.dateFormat | json }},
+            "iconStyle": {{ cfg.iconStyle | json }},
+            "headlineTemplate": {{ cfg.headlineTemplate | json }},
+            "subtextTemplate": {{ cfg.subtextTemplate | json }},
+            "cartHeadlineTemplate": {{ cfg.cartHeadlineTemplate | json }},
+            "bgColor": {{ cfg.bgColor | json }},
+            "borderColor": {{ cfg.borderColor | json }},
+            "textColor": {{ cfg.textColor | json }},
+            "accentColor": {{ cfg.accentColor | json }},
+            "borderRadius": {{ cfg.borderRadius | json }},
+            "productOverridesList": [
+              {%- for kv in cfg.productOverrides -%}
+                {
+                  "id": {{ kv.first | json }},
+                  "days": {{ kv.last | json }}
+                }{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            ],
+            "tagRules": [
+              {%- for tr in cfg.tagRules -%}
+                {
+                  "tag": {{ tr.tag | json }},
+                  "days": {{ tr.days | json }}
+                }{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            ],
+            "storeTimezone": {{ cfg.storeTimezone | json }}
+          }{% else %}null{% endif %},
           "blockSettings": {
             "headingOverride": {{ block.settings.heading_override | json }},
             "subtextOverride": {{ block.settings.subtext_override | json }},
@@ -107,14 +163,21 @@
           "designMode": {{ request.design_mode | json }},
           "product": {% if product != blank %}{
             "id": {{ product.id | json }},
-            "tags": {{ product.tags | json }},
+            "tags": [
+              {%- for t in product.tags -%}
+                {{ t | json }}{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            ],
             "available": {{ product.available | json }},
             "selectedVariantId": {{ product.selected_or_first_available_variant.id | json }},
-            "variants": {
+            "variants": [
               {%- for v in product.variants limit: 100 -%}
-                {{ v.id | json }}: {{ v.available | json }}{% unless forloop.last %},{% endunless %}
+                {
+                  "id": {{ v.id | json }},
+                  "available": {{ v.available | json }}
+                }{% unless forloop.last %},{% endunless %}
               {%- endfor -%}
-            }
+            ]
           }{% else %}null{% endif %},
           "cart": {
             "itemCount": {{ cart.item_count | json }},
@@ -122,7 +185,11 @@
               {%- for item in cart.items limit: 50 -%}
                 {
                   "productId": {{ item.product_id | json }},
-                  "tags": {{ item.product.tags | json }}
+                  "tags": [
+                    {%- for t in item.product.tags -%}
+                      {{ t | json }}{% unless forloop.last %},{% endunless %}
+                    {%- endfor -%}
+                  ]
                 }{% unless forloop.last %},{% endunless %}
               {%- endfor -%}
             ]
@@ -139,8 +206,9 @@
       font-family: inherit;
       color: var(--ufofd-text, #0f172a);
     }
-    .ufofd-wrap[hidden] {
-      display: none;
+    .ufofd-wrap[hidden],
+    .ufofd-wrap [hidden] {
+      display: none !important;
     }
     .ufofd-card {
       background-color: var(--ufofd-bg, #f8fafc);
@@ -243,8 +311,10 @@
       background-color: #ffffff;
       border: 1px solid var(--ufofd-border, #cbd5e1);
       border-radius: 6px;
-      padding: 4px 8px;
-      min-height: 28px;
+      padding: 5px 10px;
+      min-height: 30px;
+      min-width: 150px;
+      width: auto;
       max-width: 100%;
       cursor: pointer;
     }
@@ -803,16 +873,47 @@
 
       function initBlock(wrapEl) {
         var payloadEl = wrapEl.querySelector(".ufofd-payload");
-        if (!payloadEl) return;
-
-        var payload;
-        try {
-          payload = JSON.parse(payloadEl.textContent);
-        } catch (e) {
-          return;
+        var payload = {};
+        if (payloadEl) {
+          try {
+            payload = JSON.parse(payloadEl.textContent) || {};
+          } catch (e) {
+            payload = {};
+          }
         }
 
-        var cfg = Object.assign({}, DEFAULT_CFG, payload.appConfig || {});
+        var rawAppCfg = payload.appConfig && typeof payload.appConfig === "object" ? payload.appConfig : {};
+        var normalizedOverrides = Object.assign({}, rawAppCfg.productOverrides || {});
+        if (Array.isArray(rawAppCfg.productOverridesList)) {
+          for (var oi = 0; oi < rawAppCfg.productOverridesList.length; oi++) {
+            var ovEntry = rawAppCfg.productOverridesList[oi];
+            if (ovEntry && ovEntry.id !== undefined) {
+              normalizedOverrides[String(ovEntry.id)] = ovEntry.days;
+            }
+          }
+        }
+
+        var cfg = Object.assign({}, DEFAULT_CFG, rawAppCfg, { productOverrides: normalizedOverrides });
+        if (cfg.handlingDays === null || cfg.handlingDays === undefined) cfg.handlingDays = DEFAULT_CFG.handlingDays;
+        if (cfg.transitMin === null || cfg.transitMin === undefined) cfg.transitMin = DEFAULT_CFG.transitMin;
+        if (cfg.transitMax === null || cfg.transitMax === undefined) cfg.transitMax = DEFAULT_CFG.transitMax;
+        if (!cfg.headlineTemplate) cfg.headlineTemplate = DEFAULT_CFG.headlineTemplate;
+        if (!cfg.cartHeadlineTemplate) cfg.cartHeadlineTemplate = DEFAULT_CFG.cartHeadlineTemplate;
+        if (!Array.isArray(cfg.countryRules)) cfg.countryRules = DEFAULT_CFG.countryRules;
+        if (!Array.isArray(cfg.holidays)) cfg.holidays = DEFAULT_CFG.holidays;
+
+        var variantMap = {};
+        if (payload.product && Array.isArray(payload.product.variants)) {
+          for (var vi = 0; vi < payload.product.variants.length; vi++) {
+            var vItem = payload.product.variants[vi];
+            if (vItem && vItem.id !== undefined) {
+              variantMap[String(vItem.id)] = !!vItem.available;
+            }
+          }
+        } else if (payload.product && payload.product.variants && typeof payload.product.variants === "object") {
+          variantMap = payload.product.variants;
+        }
+
         var bs = payload.blockSettings || {};
         var loc = payload.localization || {};
 
@@ -857,8 +958,8 @@
           if (!cfg.hideWhenSoldOut || !payload.product) return true;
           var variantInput = document.querySelector("form[action*='/cart/add'] [name='id']");
           var vid = variantInput && variantInput.value ? String(variantInput.value) : String(payload.product.selectedVariantId || "");
-          if (vid && payload.product.variants && payload.product.variants[vid] !== undefined) {
-            return !!payload.product.variants[vid];
+          if (vid && variantMap[vid] !== undefined) {
+            return !!variantMap[vid];
           }
           return !!payload.product.available;
         }
