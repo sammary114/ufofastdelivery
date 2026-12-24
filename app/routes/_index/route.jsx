@@ -11,7 +11,7 @@ export const loader = async ({ request }) => {
 export default function Index() {
   return (
     <div style={{ padding: "40px", minHeight: "100vh", backgroundColor: "#f6f6f7", fontFamily: "system-ui, sans-serif", textAlign: "center" }}>
-      <h2>Loading Flash Countdown Timer...</h2>
+      <h2>Loading Est. Delivery Date...</h2>
     </div>
   );
 }
